@@ -2,3 +2,6 @@
 .DS_Store
 .gitignore
 results
+.venv
+figures
+dqn_outputs
