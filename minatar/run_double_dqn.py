@@ -238,12 +238,20 @@ def run_exp(args):
         file_index = save_folder_path + args.env
         file_index += '_h' + str(args.max_step)
         file_index += '_s' + str(args.seed)
-        np.savez_compressed(file_index,
-                            q_loss=avg_q_loss_his,
-                            eval_return=eval_return,
-                            eval_step=eval_step,
-                            config=vars(args),
-                            )
+        np.savez_compressed(
+            file_index,
+            q_loss=np.asarray(q_loss_his),
+            avg_q_loss=np.asarray(avg_q_loss_his),
+            training_return=np.asarray(return_his),
+            training_step=np.asarray(step_his),
+            eval_return=np.asarray(evaluation_return_list),
+            eval_step=np.asarray(evaluation_step_list),
+            evaluation_steps=(
+                np.arange(len(evaluation_return_list))
+                * args.eval_interval
+            ),
+            config=vars(args),
+        )
         # save model
         # agent.save()
 
