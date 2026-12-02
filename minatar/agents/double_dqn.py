@@ -76,6 +76,10 @@ class DoubleDQN(object):
 
         self.replay_buffer = replay_buffer(buffer_size=int(memory_size))
         self.update_cnt = 0
+        # Policy churn tracking
+        self.last_churn = 0.0
+        self.churn_ema = None
+        self.churn_ema_decay = 0.99
 
         self.invest = invest
         self.invest_window_size = invest_window_size
@@ -133,12 +137,42 @@ class DoubleDQN(object):
         # MSE loss
         loss = F.mse_loss(Q_sa, target)
 
+        # Measure greedy policy before gradient update
+        with torch.no_grad():
+            pre_actions = self.Q_net(states).argmax(dim=1)
+
         # Zero gradients, backprop, update the weights of policy_net
         self.Q_net_optimizer.zero_grad()
         loss.backward()
         self.Q_net_optimizer.step()
 
+        # Measure greedy policy after gradient update
+        with torch.no_grad():
+            post_actions = self.Q_net(states).argmax(dim=1)
+
+            current_churn = (
+                pre_actions != post_actions
+            ).float().mean().item()
+
+        self.last_churn = current_churn
+
+        # Exponential moving average
+        if self.churn_ema is None:
+            self.churn_ema = current_churn
+        else:
+            self.churn_ema = (
+                self.churn_ema_decay * self.churn_ema
+                + (1 - self.churn_ema_decay) * current_churn
+            )
+
         self.update_cnt += 1
+
+        if self.update_cnt % 100 == 0:
+            wandb.log({
+                "vanilla/churn": self.last_churn,
+                "vanilla/churn_ema": self.churn_ema,
+                "vanilla/update_count": self.update_cnt,
+            }, step=step, commit=False)
 
         if self.update_cnt % self.hr_interval == 0:
             # Update the frozen target models

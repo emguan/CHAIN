@@ -146,6 +146,15 @@ def run_exp(args):
     q_loss_his, avg_q_loss_his = [], []
     evaluation_return_list, evaluation_step_list = [], []
 
+    # Policy churn histories
+    raw_churn_history = []
+    churn_history = []
+    churn_step_history = []
+    churn_update_history = []
+
+    # Explicit evaluation environment steps
+    evaluation_env_steps = []
+
     global_step_count = 0
     ep_num = 0
 
@@ -155,6 +164,7 @@ def run_exp(args):
     eval_return, eval_step = evaluate_policy(agent, eval_env=env4eval, eval_episodes=10, env_name=args.env)
     evaluation_return_list.append(eval_return)
     evaluation_step_list.append(eval_step)
+    evaluation_env_steps.append(global_step_count)
     wandb.log({'eval_return': eval_return}, step=global_step_count)
     wandb.log({'eval_step': eval_step}, step=global_step_count)
     print("---------------------------------------")
@@ -186,8 +196,25 @@ def run_exp(args):
                 loss = agent.train(step=global_step_count + 1)
                 q_loss_his.append(loss)
 
-            if global_step_count % 10000 == 0:
-                wandb.log({"SPS": int(global_step_count / (time.time() - run_start_time))}, step=global_step_count)
+                # Save every gradient update
+                raw_churn_history.append(agent.last_churn)
+
+                churn_history.append(
+                    agent.churn_ema
+                    if agent.churn_ema is not None
+                    else np.nan
+                )
+
+                churn_step_history.append(global_step_count + 1)
+                churn_update_history.append(agent.update_cnt)
+
+            if (global_step_count + 1) % 10000 == 0:
+                wandb.log({
+                    "SPS": int(
+                        (global_step_count + 1) /
+                        max(time.time() - run_start_time, 1e-8)
+                    )
+                }, step=global_step_count + 1, commit=False)
 
             ep_step_count += 1
             global_step_count += 1
@@ -226,39 +253,69 @@ def run_exp(args):
             wandb.log({'q_loss': avg_q_loss}, step=global_step_count)
 
     if args.is_save_data:
-        print('=========================')
-        print('- Saving data.')
+        print("=========================")
+        print("- Saving data.")
 
-        save_folder_path = './results/double_dqn'
-        save_folder_path += '_lr' + str(args.lr)
-        save_folder_path += '_hrfreq' + str(args.hard_replacement_interval)
-        save_folder_path += '_ti' + str(args.ti)
-        if not os.path.exists(save_folder_path):
-            os.makedirs(save_folder_path)
-        file_index = save_folder_path + args.env
-        file_index += '_h' + str(args.max_step)
-        file_index += '_s' + str(args.seed)
+        save_folder_path = (
+            "./results/double_dqn"
+            + "_lr" + str(args.lr)
+            + "_hrfreq" + str(args.hard_replacement_interval)
+            + "_ti" + str(args.ti)
+        )
+
+        os.makedirs(save_folder_path, exist_ok=True)
+
+        file_index = os.path.join(
+            save_folder_path,
+            f"{args.env}_h{args.max_step}_s{args.seed}"
+        )
+
         np.savez_compressed(
             file_index,
+
+            # Training performance
             q_loss=np.asarray(q_loss_his),
             avg_q_loss=np.asarray(avg_q_loss_his),
             training_return=np.asarray(return_his),
             training_step=np.asarray(step_his),
+
+            # Evaluation performance
             eval_return=np.asarray(evaluation_return_list),
             eval_step=np.asarray(evaluation_step_list),
-            evaluation_steps=(
-                np.arange(len(evaluation_return_list))
-                * args.eval_interval
+            evaluation_steps=np.asarray(
+                evaluation_env_steps, dtype=np.int64
             ),
+
+            # Policy churn
+            raw_churn=np.asarray(
+                raw_churn_history, dtype=np.float32
+            ),
+            churn=np.asarray(
+                churn_history, dtype=np.float32
+            ),
+            churn_steps=np.asarray(
+                churn_step_history, dtype=np.int64
+            ),
+            churn_updates=np.asarray(
+                churn_update_history, dtype=np.int64
+            ),
+
+            # Metadata
+            churn_ema_decay=agent.churn_ema_decay,
+            seed=args.seed,
+            env=args.env,
+            method="vanilla_ddqn",
+            total_env_steps=global_step_count,
+            total_updates=agent.update_cnt,
             config=vars(args),
         )
-        # save model
-        # agent.save()
 
-        print('- Data saved.')
-        print('-------------------------')
+        print(f"- Data saved to {file_index}.npz")
+        print(f"- Churn samples: {len(raw_churn_history)}")
+        print(f"- Mean churn: {np.mean(raw_churn_history):.6f}")
+        print("-------------------------")
 
-
+wandb.finish()
 if __name__ == '__main__':
 
     t1 = time.time()

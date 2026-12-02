@@ -1,6 +1,6 @@
 # Adaptive CHAIN on MinAtar
 
-Compute-efficient experiments evaluating adaptive beta against CHAIN-Auto (fixed beta, adaptive lambda) and unregularized Double DQN. The main experiments prioritize Breakout and longer training rather than broad environment coverage.
+Compute-efficient experiments evaluating adaptive beta against CHAIN-Auto (fixed beta, adaptive lambda) and unregularized Double DQN. The main experiments prioritize asterix and longer training rather than broad environment coverage.
 
 ## Experiment plan
 
@@ -52,7 +52,7 @@ Define this helper in each new shell. `--max-step` is in thousands of environmen
 
 ```bash
 run_chain() {
-    python -u CHAIN/minatar/run_double_dqn_chain_adaptive.py \
+    python -u CHAIN-emily/minatar/run_double_dqn_chain_adaptive.py \
         --gpu-no 0 --target_rel_loss_scale 0.05 \
         --is-save-data --invest "$@"
 }
@@ -64,15 +64,15 @@ No need to repeat unless the code changes.
 
 ```bash
 # 2. Smoke test
-run_chain --env breakout --seed 1 --max-step 12 \
+run_chain --env asterix --seed 1 --max-step 12 \
     --eval-interval 2000 --beta-warmup 1000
 
 # 3. Fixed beta
-run_chain --env breakout --seed 1 --max-step 30 \
+run_chain --env asterix --seed 1 --max-step 30 \
     --eval-interval 5000 --disable-adaptive-beta
 
 # 4. Adaptive beta
-run_chain --env breakout --seed 1 --max-step 30 \
+run_chain --env asterix --seed 1 --max-step 30 \
     --eval-interval 5000 --beta-min 0.005 --beta-max 0.5 \
     --beta-lr 0.01 --beta-update-interval 100 \
     --beta-warmup 10000 --churn-ema-decay 0.99
@@ -83,10 +83,10 @@ run_chain --env breakout --seed 1 --max-step 30 \
 Six runs; approximately 2h 47m. Compare fixed beta with automatic churn-target adaptation.
 
 ```bash
-for SEED in 1 2 3; do
-    run_chain --env breakout --seed "$SEED" --max-step 300 \
+for SEED in 1; do
+    run_chain --env asterix --seed "$SEED" --max-step 1000 \
         --eval-interval 5000 --disable-adaptive-beta || break
-    run_chain --env breakout --seed "$SEED" --max-step 300 \
+    run_chain --env asterix --seed "$SEED" --max-step 1000 \
         --eval-interval 5000 --beta-min 0.005 --beta-max 0.5 \
         --beta-lr 0.01 --beta-update-interval 100 \
         --beta-warmup 10000 --churn-ema-decay 0.99 || break
@@ -99,7 +99,7 @@ Four runs; approximately 37m. Targets correspond to greedy-action disagreement r
 
 ```bash
 for TARGET in 0.005 0.01 0.02 0.05; do
-    run_chain --env breakout --seed 1 --max-step 100 \
+    run_chain --env asterix --seed 1 --max-step 3000 \
         --eval-interval 5000 --churn-target "$TARGET" || break
 done
 ```
@@ -112,7 +112,7 @@ Four runs; approximately 37m. The default is 0.01.
 
 ```bash
 for RATE in 0.001 0.01 0.05 0.1; do
-    run_chain --env breakout --seed 1 --max-step 100 \
+    run_chain --env asterix --seed 1 --max-step 100 \
         --eval-interval 5000 --beta-lr "$RATE" || break
 done
 ```
@@ -125,8 +125,8 @@ Three runs; approximately 1h 23m. Verify supported flags and match training hype
 python CHAIN/minatar/run_double_dqn.py --help
 for SEED in 1 2 3; do
     python -u CHAIN/minatar/run_double_dqn.py \
-        --env breakout --seed "$SEED" --gpu-no 0 \
-        --max-step 300 --eval-interval 5000 --is-save-data || break
+        --env asterix --seed "$SEED" --gpu-no 0 \
+        --max-step 1000 --eval-interval 5000 --is-save-data || break
 done
 
 - The 300k horizon is shorter than the original paper; conclusions concern early/intermediate learning, not asymptotic performance.
